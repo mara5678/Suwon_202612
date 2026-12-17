@@ -850,7 +850,7 @@
   </nav>
 </div>
 
-<input type="file" id="cameraInput" accept="image/*" capture="environment" style="display:none;">
+<input type="file" id="cameraInput" accept="image/*" capture="environment" style="position:fixed;left:-9999px;top:-9999px;width:1px;height:1px;opacity:0;pointer-events:none;">
 
 <!-- Fullscreen Image Zoom Modal -->
 <div class="zoom-modal" id="zoomModal" role="dialog" aria-modal="true" aria-labelledby="zoomTitle">
@@ -970,7 +970,17 @@
     checked: loadChecks(),
     photoCounts: {}
   };
-  let activeCameraSeq = null;
+  const CAM_SEQ_KEY = 'suwon_active_cam_seq_v1';
+  let activeCameraSeq = (() => {
+    try { return sessionStorage.getItem(CAM_SEQ_KEY) || null; } catch (e) { return null; }
+  })();
+  function setActiveCamSeq(val) {
+    activeCameraSeq = val !== null && val !== undefined ? String(val) : null;
+    try {
+      if (activeCameraSeq) sessionStorage.setItem(CAM_SEQ_KEY, activeCameraSeq);
+      else sessionStorage.removeItem(CAM_SEQ_KEY);
+    } catch (e) {}
+  }
   let pendingCaptureFile = null;
   let pendingPreviewUrl = null;
   let activeViewPhoto = null;
@@ -1050,6 +1060,9 @@
           rows.forEach(rec => {
             const sKey = String(rec.seq);
             if (!photosBySeq[sKey]) photosBySeq[sKey] = [];
+            if (!rec.blob && rec.data) {
+              rec.blob = new Blob([rec.data], { type: rec.mime || 'image/jpeg' });
+            }
             rec.thumbUrl = URL.createObjectURL(rec.blob);
             photosBySeq[sKey].push(rec);
           });
@@ -1117,37 +1130,79 @@
     }
   }
 
-  function compressImageToJpeg1080(file) {
+  function dataUrlToBlob(dataUrl) {
+    const parts = dataUrl.split(',');
+    const mime = (parts[0].match(/:(.*?);/) || [])[1] || 'image/jpeg';
+    const bin = atob(parts[1]);
+    const arr = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+    return new Blob([arr], { type: mime });
+  }
+
+  function readFileAsDataUrl(file) {
     return new Promise((resolve, reject) => {
-      const url = URL.createObjectURL(file);
-      const img = new Image();
-      img.onload = () => {
-        const origW = img.naturalWidth || img.width;
-        const origH = img.naturalHeight || img.height;
-        const targetH = origH > 1080 ? 1080 : origH;
-        const targetW = Math.max(1, Math.round(origW * (targetH / origH)));
-        const canvas = document.createElement('canvas');
-        canvas.width = targetW;
-        canvas.height = targetH;
-        const ctx = canvas.getContext('2d');
-        ctx.fillStyle = '#FFFFFF';
-        ctx.fillRect(0, 0, targetW, targetH);
-        ctx.drawImage(img, 0, 0, targetW, targetH);
-        URL.revokeObjectURL(url);
-        canvas.toBlob((blob) => {
-          if (!blob) {
-            reject(new Error('변환 실패'));
-            return;
-          }
-          resolve({ blob, width: targetW, height: targetH, origW, origH });
-        }, 'image/jpeg', 0.8);
-      };
-      img.onerror = () => {
-        URL.revokeObjectURL(url);
-        reject(new Error('이미지 로드 실패'));
-      };
-      img.src = url;
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(reader.error || new Error('파일 읽기 실패'));
+      reader.readAsDataURL(file);
     });
+  }
+
+  async function compressImageToJpeg1080(file) {
+    let source = null;
+    let origW = 0, origH = 0;
+    let cleanupBitmap = false;
+
+    // 1st try: createImageBitmap (handles iPhone EXIF orientation + low memory)
+    if (typeof createImageBitmap === 'function') {
+      try {
+        source = await createImageBitmap(file, { imageOrientation: 'from-image' });
+        origW = source.width;
+        origH = source.height;
+        cleanupBitmap = true;
+      } catch (e) {
+        source = null;
+      }
+    }
+
+    // Fallback: FileReader DataURL -> Image (works reliably on iOS Safari)
+    if (!source) {
+      const dataUrl = await readFileAsDataUrl(file);
+      source = await new Promise((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => resolve(img);
+        img.onerror = () => reject(new Error('이미지 디코딩 실패 (HEIC/형식 확인)'));
+        img.src = dataUrl;
+      });
+      origW = source.naturalWidth || source.width;
+      origH = source.naturalHeight || source.height;
+    }
+
+    if (!origW || !origH) throw new Error('이미지 크기를 읽을 수 없습니다');
+    const targetH = origH > 1080 ? 1080 : origH;
+    const targetW = Math.max(1, Math.round(origW * (targetH / origH)));
+    const canvas = document.createElement('canvas');
+    canvas.width = targetW;
+    canvas.height = targetH;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, targetW, targetH);
+    ctx.drawImage(source, 0, 0, targetW, targetH);
+    if (cleanupBitmap && source.close) source.close();
+
+    let blob = await new Promise((resolve) => {
+      try {
+        canvas.toBlob((b) => resolve(b), 'image/jpeg', 0.8);
+      } catch (e) {
+        resolve(null);
+      }
+    });
+    if (!blob) {
+      const fallbackUrl = canvas.toDataURL('image/jpeg', 0.8);
+      blob = dataUrlToBlob(fallbackUrl);
+    }
+    const data = await blob.arrayBuffer();
+    return { blob, data, mime: 'image/jpeg', width: targetW, height: targetH, origW, origH };
   }
 
   // Pure-JS offline STORE ZIP generator with UTF-8 filename flag (0x0800)
@@ -1467,21 +1522,34 @@
 
   const camInputEl = document.getElementById('cameraInput');
   if (camInputEl) {
-    camInputEl.addEventListener('change', () => {
-      if (camInputEl.files && camInputEl.files.length > 0 && activeCameraSeq !== null) {
-        pendingCaptureFile = camInputEl.files[0];
+    camInputEl.addEventListener('change', async () => {
+      if (!camInputEl.files || camInputEl.files.length === 0) return;
+      if (!activeCameraSeq) {
+        showToast('촬영 대상 항목을 다시 선택해 주세요');
+        return;
+      }
+      pendingCaptureFile = camInputEl.files[0];
+      const pImg = document.getElementById('previewImg');
+      const pMeta = document.getElementById('previewMeta');
+      const pModal = document.getElementById('photoPreviewModal');
+      const nextName = buildNextPhotoFilename(activeCameraSeq);
+      try {
         if (pendingPreviewUrl) URL.revokeObjectURL(pendingPreviewUrl);
         pendingPreviewUrl = URL.createObjectURL(pendingCaptureFile);
-        const pImg = document.getElementById('previewImg');
-        const pMeta = document.getElementById('previewMeta');
-        const pModal = document.getElementById('photoPreviewModal');
-        const nextName = buildNextPhotoFilename(activeCameraSeq);
         if (pImg) pImg.src = pendingPreviewUrl;
-        if (pMeta) {
-          pMeta.innerHTML = `저장 파일명: <strong>${esc(nextName)}</strong><br>저장 시 세로 1080px 비율 축소 · JPEG 80% 압축으로 변환됩니다.`;
+      } catch (e) {
+        try {
+          const dUrl = await readFileAsDataUrl(pendingCaptureFile);
+          if (pImg) pImg.src = dUrl;
+        } catch (e2) {
+          showToast('미리보기 로드 실패');
+          return;
         }
-        if (pModal) pModal.classList.add('open');
       }
+      if (pMeta) {
+        pMeta.innerHTML = `저장 파일명: <strong>${esc(nextName)}</strong><br>저장 시 세로 1080px 비율 축소 · JPEG 80% 압축으로 변환됩니다.`;
+      }
+      if (pModal) pModal.classList.add('open');
     });
   }
 
@@ -1514,17 +1582,19 @@
           seq: seqStr,
           filename,
           size: res.blob.size,
+          mime: res.mime || 'image/jpeg',
           width: res.width,
           height: res.height,
           createdAt: Date.now(),
-          blob: res.blob
+          data: res.data
         });
+        setActiveCamSeq(null);
         closePreviewModal();
         await loadAllPhotos();
         renderPointList();
         showToast(`${filename} 저장 완료 (${formatBytes(res.blob.size)})`);
       } catch (err) {
-        showToast('사진 저장에 실패했습니다');
+        showToast('저장 실패: ' + (err && err.message ? err.message : '권한/용량 확인'));
       } finally {
         previewSaveBtn.disabled = false;
         previewSaveBtn.textContent = '저장';
@@ -1784,7 +1854,7 @@
     wireNaverButtons(listEl);
     listEl.querySelectorAll('.cam-btn').forEach(btn => {
       btn.addEventListener('click', () => {
-        activeCameraSeq = btn.dataset.camSeq;
+        setActiveCamSeq(btn.dataset.camSeq);
         const camInput = document.getElementById('cameraInput');
         if (camInput) {
           camInput.value = '';
