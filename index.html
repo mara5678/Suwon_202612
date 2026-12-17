@@ -2584,7 +2584,21 @@
 
   renderRouteView();
   openPhotoDB().then(() => loadAllPhotos()).then(() => {
+    let changed = false;
+    Object.keys(photosBySeq).forEach(k => {
+      if (photosBySeq[k] && photosBySeq[k].length > 0 && !state.checked[k]) {
+        state.checked[k] = true;
+        changed = true;
+      }
+    });
+    if (changed) saveChecks();
+    updateGlobalProgress();
+    renderDayChips();
+    renderFilterChips();
+    renderDayBanner();
+    renderSummaryView();
     if (state.tab === 'route') renderPointList();
+    if (state.tab === 'visits') renderVisitsView();
   });
 })();
 </script>
