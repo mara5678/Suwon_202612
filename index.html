@@ -916,7 +916,7 @@
 <div class="modal-backdrop" id="clearPhotosModal" role="dialog" aria-modal="true" aria-labelledby="clearPhotosTitle">
   <div class="modal-box">
     <h3 class="modal-title" id="clearPhotosTitle">저장된 사진을 모두 삭제할까요?</h3>
-    <p class="modal-desc">현재 기기에 저장된 모든 변환 사진이 삭제됩니다. 방문완료 체크 내역은 그대로 유지됩니다.</p>
+    <p class="modal-desc">현재 기기에 저장된 모든 변환 사진이 삭제되며, 사진이 없어진 항목의 방문완료 체크도 함께 해제됩니다.</p>
     <div class="modal-actions">
       <button type="button" class="btn-cancel" id="clearPhotosCancelBtn">취소</button>
       <button type="button" class="btn-confirm" id="clearPhotosConfirmBtn">전체 삭제</button>
@@ -2458,8 +2458,15 @@
         setActiveCamSeq(null);
         closePreviewModal();
         await loadAllPhotos();
+        state.checked[seqStr] = true;
+        saveChecks();
+        updateGlobalProgress();
+        renderDayChips();
+        renderFilterChips();
+        renderDayBanner();
+        renderSummaryView();
         renderPointList();
-        showToast(`${filename} 저장 완료 (${formatBytes(res.blob.size)})`);
+        showToast(`${filename} 저장 완료 · 방문완료 체크됨 (${formatBytes(res.blob.size)})`);
       } catch (err) {
         showToast('저장 실패: ' + (err && err.message ? err.message : '권한/용량 확인'));
       } finally {
@@ -2509,6 +2516,7 @@
     deletePhotoConfirmBtn.addEventListener('click', async () => {
       if (!activeViewPhoto) return;
       const targetId = activeViewPhoto.id;
+      const targetSeq = String(activeViewPhoto.seq);
       const targetName = activeViewPhoto.filename;
       try {
         await deletePhotoById(targetId);
@@ -2516,8 +2524,17 @@
         if (dModal) dModal.classList.remove('open');
         closePhotoViewer();
         await loadAllPhotos();
+        if (!photosBySeq[targetSeq] || photosBySeq[targetSeq].length === 0) {
+          delete state.checked[targetSeq];
+          saveChecks();
+          updateGlobalProgress();
+          renderDayChips();
+          renderFilterChips();
+          renderDayBanner();
+          renderSummaryView();
+        }
         renderPointList();
-        showToast(`${targetName} 삭제됨`);
+        showToast(`${targetName} 삭제됨${(!photosBySeq[targetSeq] || photosBySeq[targetSeq].length === 0) ? ' · 체크 해제됨' : ''}`);
       } catch (err) {
         showToast('삭제에 실패했습니다');
       }
@@ -2543,8 +2560,15 @@
         await clearAllPhotosDB();
         clearPhotosModal.classList.remove('open');
         await loadAllPhotos();
+        state.checked = {};
+        saveChecks();
+        updateGlobalProgress();
+        renderDayChips();
+        renderFilterChips();
+        renderDayBanner();
+        renderSummaryView();
         renderPointList();
-        showToast('저장된 사진을 모두 삭제했습니다');
+        showToast('저장된 사진과 체크를 모두 초기화했습니다');
       } catch (err) {
         showToast('사진 삭제에 실패했습니다');
       }
