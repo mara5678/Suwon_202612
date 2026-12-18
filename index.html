@@ -3,6 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="manifest" href="data:application/manifest+json;charset=utf-8,%7B%22name%22%3A%20%22%EC%88%98%EC%9B%90%EC%8B%9C%20%EB%B0%A9%EB%AC%B8%EB%8F%99%EC%84%A0_B%EC%A1%B0%22%2C%20%22short_name%22%3A%20%22B%EC%A1%B0%20%EB%8F%99%EC%84%A0%22%2C%20%22display%22%3A%20%22standalone%22%2C%20%22start_url%22%3A%20%22.%22%2C%20%22background_color%22%3A%20%22%23F4F6F8%22%2C%20%22theme_color%22%3A%20%22%230F172A%22%7D">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="수원시 방문동선_B조">
@@ -281,9 +283,165 @@
     opacity: 0; pointer-events: none; transition: opacity 0.2s, transform 0.2s; z-index: 70; white-space: nowrap;
   }
   .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  /* PWA Home-screen Gate (mobile non-standalone only) */
+  #pwaGate {
+    display: none; position: fixed; inset: 0; z-index: 9999;
+    background: var(--bg, #F4F6F8); color: var(--fg, #0F172A);
+    overflow-y: auto; -webkit-overflow-scrolling: touch;
+    align-items: flex-start; justify-content: center;
+    padding: max(24px, env(safe-area-inset-top)) 16px max(28px, env(safe-area-inset-bottom));
+  }
+  html.pwa-blocked body { overflow: hidden; }
+  html.pwa-blocked body > *:not(#pwaGate) { display: none !important; }
+  html.pwa-blocked #pwaGate { display: flex !important; }
+  .pwa-gate-card {
+    width: 100%; max-width: 420px; background: #FFFFFF;
+    border: 1px solid #E2E8F0; border-radius: 18px;
+    padding: 22px 18px 20px; margin: auto 0;
+    box-shadow: 0 10px 30px rgba(15, 23, 42, 0.08);
+  }
+  .pwa-gate-badge {
+    display: inline-block; font-size: 11px; font-weight: 800;
+    color: #1D4ED8; background: #EFF6FF; border: 1px solid #BFDBFE;
+    padding: 3px 9px; border-radius: 999px; margin-bottom: 10px;
+  }
+  .pwa-gate-title {
+    margin: 0 0 8px; font-size: 20px; line-height: 1.3; font-weight: 800; color: #0F172A;
+  }
+  .pwa-gate-desc {
+    margin: 0 0 16px; font-size: 13px; line-height: 1.55; color: #475569;
+  }
+  .pwa-gate-tabs {
+    display: flex; gap: 6px; margin-bottom: 14px;
+    background: #F1F5F9; padding: 4px; border-radius: 12px;
+  }
+  .pwa-gate-tab {
+    flex: 1; min-height: 36px; border: 0; border-radius: 9px;
+    background: transparent; color: #475569; font-size: 12px; font-weight: 700;
+    cursor: pointer; white-space: nowrap; padding: 0 6px;
+  }
+  .pwa-gate-tab.active {
+    background: #FFFFFF; color: #0F172A;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12);
+  }
+  .pwa-gate-panel { display: none; }
+  .pwa-gate-panel.active { display: block; }
+  .pwa-gate-steps {
+    margin: 0; padding: 0; list-style: none; counter-reset: pwa-step;
+    display: flex; flex-direction: column; gap: 10px;
+  }
+  .pwa-gate-steps li {
+    counter-increment: pwa-step; position: relative;
+    padding: 10px 12px 10px 40px; border-radius: 11px;
+    background: #F8FAFC; border: 1px solid #E2E8F0;
+    font-size: 13px; line-height: 1.5; color: #1E293B;
+  }
+  .pwa-gate-steps li::before {
+    content: counter(pwa-step);
+    position: absolute; left: 10px; top: 10px;
+    width: 22px; height: 22px; border-radius: 50%;
+    background: #0F172A; color: #FFFFFF;
+    font-size: 12px; font-weight: 800;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .pwa-gate-note {
+    margin-top: 14px; padding: 11px 12px; border-radius: 11px;
+    background: #FFFBEB; border: 1px solid #FDE68A;
+    font-size: 12px; line-height: 1.5; color: #92400E;
+  }
+  .pwa-gate-note b { color: #78350F; }
 </style>
+<script>
+(function() {
+  var ua = navigator.userAgent || '';
+  var isIPadOS = navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1;
+  var isMobile = /Android|iPhone|iPad|iPod|IEMobile|Opera Mini|SamsungBrowser/i.test(ua) || isIPadOS;
+  var isStandalone = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true;
+  if (isMobile && !isStandalone) {
+    document.documentElement.classList.add('pwa-blocked');
+  }
+  if (window.matchMedia) {
+    var mq = window.matchMedia('(display-mode: standalone)');
+    var onChange = function(e) {
+      if (e.matches && document.documentElement.classList.contains('pwa-blocked')) {
+        window.location.reload();
+      }
+    };
+    if (mq.addEventListener) mq.addEventListener('change', onChange);
+  }
+})();
+</script>
 </head>
 <body>
+<div id="pwaGate" role="dialog" aria-modal="true" aria-labelledby="pwaGateTitle">
+  <div class="pwa-gate-card">
+    <span class="pwa-gate-badge">수원시 방문동선_B조 · 전용 실행 안내</span>
+    <h1 class="pwa-gate-title" id="pwaGateTitle">홈 화면에 추가 후<br>실행해 주세요</h1>
+    <p class="pwa-gate-desc">
+      일반 인터넷 브라우저로 접속하면 7일 미사용 시 체크·메모·사진이 삭제될 수 있습니다. 안전한 작업 기록을 위해 모바일에서는 <b>홈 화면에 추가한 아이콘</b>으로만 실행할 수 있습니다.
+    </p>
+    <div class="pwa-gate-tabs" role="tablist">
+      <button type="button" class="pwa-gate-tab" data-pwa-os="ios">iOS (Safari)</button>
+      <button type="button" class="pwa-gate-tab" data-pwa-os="android">Android (Chrome)</button>
+      <button type="button" class="pwa-gate-tab" data-pwa-os="samsung">삼성 인터넷</button>
+    </div>
+
+    <div class="pwa-gate-panel" data-pwa-panel="ios">
+      <ol class="pwa-gate-steps">
+        <li>카카오톡 등 앱 내 브라우저로 열었다면 먼저 우측 하단 <b>Safari로 열기</b> 버튼을 눌러 Safari로 이동하세요.</li>
+        <li>Safari 화면 하단(iPad는 상단)의 <b>공유 버튼(□↑)</b>을 탭하세요.</li>
+        <li>메뉴를 아래로 스크롤해 <b>홈 화면에 추가</b>를 선택하세요.</li>
+        <li>오른쪽 위의 <b>추가</b> 버튼을 눌러 홈 화면에 아이콘을 생성하세요.</li>
+        <li>Safari 창을 닫고, <b>홈 화면에 생성된 아이콘</b>을 눌러 앱을 실행하세요.</li>
+      </ol>
+    </div>
+
+    <div class="pwa-gate-panel" data-pwa-panel="android">
+      <ol class="pwa-gate-steps">
+        <li>카카오톡 등 앱 내 브라우저로 열었다면 <b>⋮ → 다른 브라우저로 열기</b>로 <b>Chrome</b>에서 열어 주세요.</li>
+        <li>Chrome 오른쪽 위의 <b>메뉴 버튼(⋮)</b>을 탭하세요.</li>
+        <li>메뉴에서 <b>홈 화면에 추가</b> 또는 <b>앱 설치</b>를 선택하세요.</li>
+        <li>확인 창이 뜨면 <b>추가 / 설치</b>를 눌러 홈 화면에 아이콘을 생성하세요.</li>
+        <li>Chrome 창을 닫고, <b>홈 화면에 생성된 아이콘</b>을 눌러 앱을 실행하세요.</li>
+      </ol>
+    </div>
+
+    <div class="pwa-gate-panel" data-pwa-panel="samsung">
+      <ol class="pwa-gate-steps">
+        <li>카카오톡 등 앱 내 브라우저로 열었다면 먼저 <b>삼성 인터넷</b> 브라우저로 열어 주세요.</li>
+        <li>화면 오른쪽 아래의 <b>메뉴 버튼(≡)</b>을 탭하세요.</li>
+        <li>메뉴에서 <b>현재 페이지 추가</b>를 선택하세요.</li>
+        <li>항목 중 <b>홈 화면</b>을 탭한 뒤 <b>추가</b> 버튼을 눌러 아이콘을 생성하세요.</li>
+        <li>브라우저 창을 닫고, <b>홈 화면에 생성된 아이콘</b>을 눌러 앱을 실행하세요.</li>
+      </ol>
+    </div>
+
+    <div class="pwa-gate-note">
+      <b>참고:</b> 홈 화면에 추가는 iOS에서는 <b>Safari</b>, Android에서는 <b>Chrome</b> 또는 <b>삼성 인터넷</b>을 사용해야 합니다. 이미 추가했다면 이 탭을 닫고 홈 화면 아이콘으로 다시 열어 주세요.
+    </div>
+  </div>
+</div>
+<script>
+(function() {
+  var gate = document.getElementById('pwaGate');
+  if (!gate) return;
+  var tabs = gate.querySelectorAll('.pwa-gate-tab');
+  var panels = gate.querySelectorAll('.pwa-gate-panel');
+  function selectOS(os) {
+    tabs.forEach(function(t) { t.classList.toggle('active', t.getAttribute('data-pwa-os') === os); });
+    panels.forEach(function(p) { p.classList.toggle('active', p.getAttribute('data-pwa-panel') === os); });
+  }
+  var ua = navigator.userAgent || '';
+  var isIPadOS = navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1;
+  var defaultOS = /SamsungBrowser/i.test(ua) ? 'samsung' : ((/iPhone|iPad|iPod/i.test(ua) || isIPadOS) ? 'ios' : 'android');
+  selectOS(defaultOS);
+  tabs.forEach(function(t) {
+    t.addEventListener('click', function() { selectOS(t.getAttribute('data-pwa-os')); });
+  });
+})();
+</script>
+
 <div class="app-shell">
   <header class="top-header">
     <div class="header-row">
@@ -296,7 +454,7 @@
       <div class="day-scroll" id="dayChips"></div>
       <div class="search-wrap">
         <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
-        <input type="search" id="searchInput" class="search-input" placeholder="표지판명·도로명·주소·주차장 검색" autocomplete="off">
+        <input type="search" id="searchInput" class="search-input" placeholder="표지판명·도로명·주소 검색" autocomplete="off">
         <button type="button" id="searchClear" class="search-clear" aria-label="검색어 지우기">×</button>
       </div>
       <div class="filter-row" id="filterChips"></div>
@@ -322,6 +480,7 @@
   <main class="main-content">
     <section id="view-route" class="view">
       <div id="routeDayMapCard" class="leaflet-card" style="display:none;">
+        <div class="map-card-head" id="routeDayMapHead"></div>
         <div class="route-map-stage">
           <div id="routeDayMap"></div>
           <div class="map-layer-pill">
@@ -381,7 +540,6 @@
         <div class="map-hint-bar">
           오픈스트리트맵 한국 타일 기반 · <b>698개 실좌표 개별 핀</b>(동일 좌표는 숫자 묶음). 핀을 탭해 방문완료 체크·네이버 지도(좌표) 열기를 바로 실행하세요.
         </div>
-        <div class="map-card-actions" id="leafletActions"></div>
       </div>
     </section>
 
@@ -405,7 +563,7 @@
     </button>
     <button type="button" class="nav-btn" data-tab="maps">
       <svg viewBox="0 0 24 24"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></svg>
-      <span>경로 지도</span>
+      <span>전체 경로</span>
     </button>
     <button type="button" class="nav-btn" data-tab="route">
       <svg viewBox="0 0 24 24"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
@@ -516,6 +674,7 @@
 
 <script>
 (function() {
+  if (document.documentElement.classList.contains('pwa-blocked')) return;
   const STORAGE_KEY = 'suwon_route_exact_checks_v1';
   const MEMO_KEY = 'suwon_route_exact_memos_v1';
   const PHOTO_DB_NAME = 'suwon_route_exact_photos_v1';
@@ -922,7 +1081,8 @@
   }
   function renderDayChips() {
     const box = document.getElementById('dayChips'); if (!box) return;
-    let html = `<button type="button" class="day-chip${state.day===0?' active':''}" data-day="0" style="--chip-color:#0F172A">전체</button>`;
+    if (state.day < 1 || state.day > TOTAL_DAYS) state.day = 1;
+    let html = '';
     for (let d = 1; d <= TOTAL_DAYS; d++) {
       const pts = getDayPoints(d), done = countDone(pts), c = DAY_COLORS[d] || '#1565C0';
       html += `<button type="button" class="day-chip${state.day===d?' active':''}" data-day="${d}" style="--chip-color:${c}"><span class="day-dot"></span>${d}일차 (${done}/${pts.length})</button>`;
@@ -1127,6 +1287,14 @@
       return;
     }
     card.style.display = 'block';
+    const rHead = document.getElementById('routeDayMapHead');
+    if (rHead) {
+      const pts = getDayPoints(state.day), wk = pts.filter(p => p[6] === 1).length, car = pts.length - wk;
+      const dHubs = (STATS.day_hubs[String(state.day)] || []).join(' → ');
+      const col = DAY_COLORS[state.day] || '#1565C0';
+      rHead.style.borderLeftColor = col;
+      rHead.innerHTML = `<h2 class="map-card-title" style="color:${col}">${state.day}일차 경로 지도</h2><p class="map-card-desc">${pts.length}개 (도보 ${wk} · 차량 ${car}) · ${STATS.day_dists_km[String(state.day)] || 0} km${dHubs ? ' · ' + dHubs : ''}</p>`;
+    }
     if (!ensureRouteMapInit()) return;
     applyRouteBasemap();
     rLayerGroup.clearLayers();
@@ -1138,7 +1306,7 @@
       }, 70);
     }
   }
-  function renderRouteView() { updateGlobalProgress(); renderDayChips(); renderFilterChips(); renderRouteDayMap(); renderDayBanner(); renderPointList(); }
+  function renderRouteView() { if (state.day < 1 || state.day > TOTAL_DAYS) state.day = 1; updateGlobalProgress(); renderDayChips(); renderFilterChips(); renderRouteDayMap(); renderDayBanner(); renderPointList(); }
 
   function renderVisitFilterChips() {
     const box = document.getElementById('visitFilterChips'); if (!box) return;
@@ -1266,51 +1434,23 @@
   }
   function renderMapsView() {
     const chips = document.getElementById('mapChips');
+    state.mapKey = 'all';
     if (chips) {
-      if (state.mapKey !== 'all' && state.mapKey !== 'parking') state.mapKey = 'all';
-      const items = [['all','전체', '#0F172A'], ['parking', `공영주차장 (${HUBS.length})`, '#137333']];
-      chips.innerHTML = items.map(([k, lbl, col]) =>
-        `<button type="button" class="day-chip${state.mapKey===k?' active':''}" data-mk="${k}" style="--chip-color:${col}"><span class="day-dot"></span>${lbl}</button>`
-      ).join('');
-      chips.querySelectorAll('.day-chip').forEach(b => b.addEventListener('click', () => { state.mapKey = b.dataset.mk; renderMapsView(); }));
+      chips.style.display = 'none';
+      chips.innerHTML = '';
     }
-    const head = document.getElementById('leafletHead'), acts = document.getElementById('leafletActions');
-    const isAll = state.mapKey === 'all', isPark = state.mapKey === 'parking', dNum = (!isAll && !isPark) ? Number(state.mapKey) : 0;
-    const col = isPark ? '#137333' : (isAll ? '#0F172A' : (DAY_COLORS[dNum] || '#1565C0'));
+    const head = document.getElementById('leafletHead');
+    const col = '#0F172A';
     if (head) {
       head.style.borderLeftColor = col;
-      if (isAll) head.innerHTML = `<h2 class="map-card-title" style="color:${col}">전체 ${TOTAL_DAYS}일 실좌표 경로</h2><p class="map-card-desc">698개 표지판 실좌표 · ${STATS.total_dist_km} km · 공영주차장 거점 ${HUBS.length}개소</p>`;
-      else if (isPark) head.innerHTML = `<h2 class="map-card-title" style="color:${col}">방문 공영주차장 거점 지도</h2><p class="map-card-desc">${HUBS.length}개 공영주차장 거점 위치 (도보 연계 ${STATS.walk_points}개)</p>`;
-      else {
-        const pts = getDayPoints(dNum), wk = pts.filter(p => p[6] === 1).length, hs = (STATS.day_hubs[String(dNum)] || []).join(' → ');
-        head.innerHTML = `<h2 class="map-card-title" style="color:${col}">${dNum}일차 실좌표 경로</h2><p class="map-card-desc">${pts.length}개 (도보 ${wk} · 차량 ${pts.length-wk}) · ${STATS.day_dists_km[String(dNum)]} km${hs?' · '+hs:''}</p>`;
-      }
+      head.innerHTML = `<h2 class="map-card-title" style="color:${col}">전체 ${TOTAL_DAYS}일 OSM 무료도로 경로</h2><p class="map-card-desc">698개 표지판 실좌표 · 공영주차장 거점 ${HUBS.length}개소 · ${STATS.total_dist_km} km (일차별 경로는 동선 체크 탭에서 확인)</p>`;
     }
-    if (acts) {
-      acts.innerHTML = `<button type="button" class="ghost-btn" id="lfJumpBtn">${isPark?'1일차 동선 체크 보기':(isAll?'전체 동선 체크 보기':`${dNum}일차 동선 체크 보기`)}</button>`;
-      document.getElementById('lfJumpBtn').addEventListener('click', () => {
-        state.day = isPark ? 1 : (isAll ? 0 : dNum); state.filter = 'all'; state.query = '';
-        const inp = document.getElementById('searchInput'); if (inp) inp.value = '';
-        document.getElementById('searchClear').classList.remove('visible');
-        switchTab('route');
-      });
-    }
+
     if (!ensureLeafletInit()) return;
     applyBasemap(); lfLayerGroup.clearLayers();
     const bounds = [];
-    if (isPark) {
-      HUBS.forEach(h => {
-        const ll = [h.lat, h.lon]; bounds.push(ll);
-        const linked = POINTS.filter(p => p[7] === h.name);
-        const icon = L.divIcon({ className:'', html:'<div class="pin-hub">P</div>', iconSize:[28,28], iconAnchor:[14,14] });
-        const sub = `${h.day}일차 · ${esc(h.gu)} · ${esc(h.type)}<br>${esc(h.addr)}<br><a class="pop-map-link" data-nlat="${h.lat}" data-nlon="${h.lon}" data-nname="${esc(h.name)}" data-naddr="${esc(h.addr)}" href="#">네이버지도 핀 열기 ↗</a>`;
-        const m = L.marker(ll, { icon }).bindPopup(buildPopupHtml(h.name, sub, linked));
-        m.on('popupopen', wirePopupHandlers); m.addTo(lfLayerGroup);
-      });
-    } else {
-      const days = Array.from({length: TOTAL_DAYS}, (_,i) => i + 1);
-      populateDayLayers(lfLayerGroup, days, true).forEach(ll => bounds.push(ll));
-    }
+    const days = Array.from({length: TOTAL_DAYS}, (_,i) => i + 1);
+    populateDayLayers(lfLayerGroup, days, true).forEach(ll => bounds.push(ll));
     if (bounds.length) {
       lfBounds = L.latLngBounds(bounds);
       setTimeout(() => { if (lfMap) { lfMap.invalidateSize(); lfMap.fitBounds(lfBounds, { padding: [28, 28], maxZoom: 16 }); } }, 80);
@@ -1438,7 +1578,7 @@
       const zb = await buildZipBlob(all);
       const u = URL.createObjectURL(zb), d = new Date();
       const stamp = `${d.getFullYear()}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}`;
-      const a = document.createElement('a'); a.href = u; a.download = `수원시_방문동선_사진_${stamp}.zip`; document.body.appendChild(a); a.click(); document.body.removeChild(a);
+      const a = document.createElement('a'); a.href = u; a.download = `수원시_방문동선_B조_사진_${stamp}.zip`; document.body.appendChild(a); a.click(); document.body.removeChild(a);
       setTimeout(() => URL.revokeObjectURL(u), 1000);
       setLastBackupAt(Date.now()); updatePhotoStorageStats(); showToast(`사진 ${all.length}장 ZIP 저장 완료`);
     } catch (e) { showToast('ZIP 생성 실패'); }
@@ -1615,7 +1755,7 @@
     document.getElementById('guideBodyAos').style.display = os === 'aos' ? 'block' : 'none';
   }
   function openGuideModal() {
-    const isIos = /iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+    const isIos = /iPhone|iPad|iPod/i.test(navigator.userAgent || '') || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
     setGuideOs(isIos ? 'ios' : 'aos');
     document.getElementById('guideModal').classList.add('open');
   }
