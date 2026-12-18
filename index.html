@@ -175,6 +175,8 @@
   .map-card-desc { margin: 3px 0 0; font-size: 12px; color: var(--muted); line-height: 1.35; }
   .map-stage { position: relative; width: 100%; height: 500px; background: #E8EEF5; }
   #leafletMap { width: 100%; height: 500px; z-index: 1; touch-action: none; }
+  .route-map-stage { position: relative; width: 100%; height: 290px; background: #E8EEF5; }
+  #routeDayMap { width: 100%; height: 290px; z-index: 1; touch-action: none; }
   .map-float-tools { position: absolute; top: 10px; right: 10px; z-index: 500; display: flex; flex-direction: column; gap: 6px; }
   .map-float-btn {
     min-width: 38px; height: 36px; border: 1px solid rgba(15,23,42,0.12); border-radius: 10px;
@@ -299,6 +301,21 @@
 
   <main class="main-content">
     <section id="view-route" class="view active">
+      <div id="routeDayMapCard" class="leaflet-card" style="display:none;">
+        <div class="route-map-stage">
+          <div id="routeDayMap"></div>
+          <div class="map-layer-pill">
+            <button type="button" class="layer-btn active" data-rbm="osmkr">지도(Map)</button>
+            <button type="button" class="layer-btn" data-rbm="sat">위성</button>
+          </div>
+          <div class="map-float-tools">
+            <button type="button" class="map-float-btn" id="rZoomInBtn" aria-label="확대">+</button>
+            <button type="button" class="map-float-btn" id="rZoomOutBtn" aria-label="축소">−</button>
+            <button type="button" class="map-float-btn" id="rFitBtn" aria-label="맞춤">맞춤</button>
+            <button type="button" class="map-float-btn" id="rGpsBtn" aria-label="내 위치">내위치</button>
+          </div>
+        </div>
+      </div>
       <div id="dayBanner"></div>
       <div class="card-list" id="pointList"></div>
       <button type="button" id="loadMoreBtn" class="load-more-btn" style="display:none;"></button>
@@ -377,10 +394,6 @@
   </main>
 
   <nav class="bottom-nav" aria-label="하단 메뉴">
-    <button type="button" class="nav-btn active" data-tab="route">
-      <svg viewBox="0 0 24 24"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
-      <span>동선 체크</span>
-    </button>
     <button type="button" class="nav-btn" data-tab="summary">
       <svg viewBox="0 0 24 24"><path d="M3 3v18h18"/><rect x="7" y="12" width="3" height="6"/><rect x="12" y="8" width="3" height="10"/><rect x="17" y="5" width="3" height="13"/></svg>
       <span>요약</span>
@@ -388,6 +401,10 @@
     <button type="button" class="nav-btn" data-tab="maps">
       <svg viewBox="0 0 24 24"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></svg>
       <span>경로 지도</span>
+    </button>
+    <button type="button" class="nav-btn active" data-tab="route">
+      <svg viewBox="0 0 24 24"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+      <span>동선 체크</span>
     </button>
     <button type="button" class="nav-btn" data-tab="visits">
       <svg viewBox="0 0 24 24"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
@@ -505,6 +522,7 @@
   let photosBySeq = {};
 
   let lfMap = null, lfLayerGroup = null, lfOsmKrTile = null, lfSatTile = null, lfBounds = null, lfUserMarker = null;
+  let rMap = null, rLayerGroup = null, rOsmKrTile = null, rSatTile = null, rBounds = null, rUserMarker = null;
 
   function loadChecks() {
     try {
@@ -1026,7 +1044,80 @@
     if (filtered.length > state.renderLimit) { moreBtn.style.display = 'block'; moreBtn.textContent = `더 보기 (${filtered.length - state.renderLimit}개 남음)`; }
     else moreBtn.style.display = 'none';
   }
-  function renderRouteView() { updateGlobalProgress(); renderDayChips(); renderFilterChips(); renderDayBanner(); renderPointList(); }
+  function ensureRouteMapInit() {
+    if (typeof L === 'undefined') return false;
+    if (rMap) return true;
+    rMap = L.map('routeDayMap', {
+      center: [37.2636, 127.0286], zoom: 13, maxBounds: [[32, 123], [44, 132.5]],
+      zoomControl: false, touchZoom: true, scrollWheelZoom: true, doubleClickZoom: true, dragging: true, maxZoom: 19, minZoom: 10
+    });
+    rOsmKrTile = L.tileLayer('https://tiles.osm.kr/hot/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap 기여자' });
+    rSatTile = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Tiles © Esri' });
+    rOsmKrTile.addTo(rMap);
+    L.control.scale({ imperial: false, metric: true }).addTo(rMap);
+    rLayerGroup = L.layerGroup().addTo(rMap);
+    return true;
+  }
+  function applyRouteBasemap() {
+    if (!rMap) return;
+    [rOsmKrTile, rSatTile].forEach(t => { if (t && rMap.hasLayer(t)) rMap.removeLayer(t); });
+    (state.basemap === 'sat' ? rSatTile : rOsmKrTile).addTo(rMap);
+    document.querySelectorAll('[data-rbm]').forEach(b => b.classList.toggle('active', b.dataset.rbm === state.basemap));
+  }
+  function populateDayLayers(targetGroup, days, isAll) {
+    const bounds = [];
+    days.forEach(d => {
+      const roadLine = DAY_POLYLINES[String(d)] || [];
+      if (roadLine.length > 1) L.polyline(roadLine, { color: DAY_COLORS[d] || '#1565C0', weight: isAll ? 2.8 : 4.2, opacity: isAll ? 0.78 : 0.92, lineJoin: 'round', lineCap: 'round' }).addTo(targetGroup);
+    });
+    HUBS.filter(h => days.includes(h.day)).forEach(h => {
+      const ll = [h.lat, h.lon]; bounds.push(ll);
+      const linked = POINTS.filter(p => p[7] === h.name);
+      const doneCnt = countDone(linked), allDone = linked.length > 0 && doneCnt === linked.length;
+      const icon = L.divIcon({ className:'', html:`<div class="pin-hub${allDone?' pin-done':''}">P</div>`, iconSize:[28,28], iconAnchor:[14,14] });
+      const sub = `공영주차장 거점 · 완료 ${doneCnt}/${linked.length}개<br>${esc(h.addr)}<br><a class="pop-map-link" data-nlat="${h.lat}" data-nlon="${h.lon}" data-nname="${esc(h.name)}" data-naddr="${esc(h.addr)}" href="#">네이버지도 핀 열기 ↗</a>`;
+      const m = L.marker(ll, { icon }).bindPopup(buildPopupHtml(h.name, sub, linked));
+      m.on('popupopen', wirePopupHandlers); m.addTo(targetGroup);
+    });
+    const groups = new Map();
+    days.forEach(d => getDayPoints(d).forEach(p => {
+      const k = `${p[20]}_${p[21]}`;
+      if (!groups.has(k)) groups.set(k, { lat: p[20], lon: p[21], day: d, addr: p[12], pts: [] });
+      groups.get(k).pts.push(p);
+    }));
+    groups.forEach(g => {
+      const ll = [g.lat, g.lon]; bounds.push(ll);
+      const doneCnt = countDone(g.pts), allDone = doneCnt === g.pts.length, c = DAY_COLORS[g.day] || '#1565C0';
+      const icon = g.pts.length === 1
+        ? L.divIcon({ className:'', html:`<div class="pin-dot${allDone?' pin-done':''}" style="background:${c}"></div>`, iconSize:[14,14], iconAnchor:[7,7] })
+        : L.divIcon({ className:'', html:`<div class="pin-multi${allDone?' pin-done':''}" style="background:${c}">${g.pts.length}</div>`, iconSize:[22,22], iconAnchor:[11,11] });
+      const title = g.pts.length === 1 ? `#${g.pts[0][0]} ${g.pts[0][10]}` : `${g.day}일차 · 동일 좌표 ${g.pts.length}개`;
+      const sub = `${esc(g.addr)} · 완료 ${doneCnt}/${g.pts.length}`;
+      const m = L.marker(ll, { icon }).bindPopup(buildPopupHtml(title, sub, g.pts));
+      m.on('popupopen', wirePopupHandlers); m.addTo(targetGroup);
+    });
+    return bounds;
+  }
+  function renderRouteDayMap() {
+    const card = document.getElementById('routeDayMapCard');
+    if (!card) return;
+    if (state.day <= 0) {
+      card.style.display = 'none';
+      return;
+    }
+    card.style.display = 'block';
+    if (!ensureRouteMapInit()) return;
+    applyRouteBasemap();
+    rLayerGroup.clearLayers();
+    const bounds = populateDayLayers(rLayerGroup, [state.day], false);
+    if (bounds.length) {
+      rBounds = L.latLngBounds(bounds);
+      setTimeout(() => {
+        if (rMap) { rMap.invalidateSize(); rMap.fitBounds(rBounds, { padding: [24, 24], maxZoom: 16 }); }
+      }, 70);
+    }
+  }
+  function renderRouteView() { updateGlobalProgress(); renderDayChips(); renderFilterChips(); renderRouteDayMap(); renderDayBanner(); renderPointList(); }
 
   function renderVisitFilterChips() {
     const box = document.getElementById('visitFilterChips'); if (!box) return;
@@ -1100,7 +1191,7 @@
     if (!lfMap) return;
     [lfOsmKrTile, lfSatTile].forEach(t => { if (t && lfMap.hasLayer(t)) lfMap.removeLayer(t); });
     (state.basemap === 'sat' ? lfSatTile : lfOsmKrTile).addTo(lfMap);
-    document.querySelectorAll('.layer-btn').forEach(b => b.classList.toggle('active', b.dataset.basemap === state.basemap));
+    document.querySelectorAll('[data-basemap]').forEach(b => b.classList.toggle('active', b.dataset.basemap === state.basemap));
   }
   function buildPopupHtml(title, sub, pts) {
     let listHtml = '';
@@ -1124,8 +1215,8 @@
   function renderMapsView() {
     const chips = document.getElementById('mapChips');
     if (chips) {
+      if (state.mapKey !== 'all' && state.mapKey !== 'parking') state.mapKey = 'all';
       const items = [['all','전체', '#0F172A'], ['parking', `공영주차장 (${HUBS.length})`, '#137333']];
-      for (let d = 1; d <= TOTAL_DAYS; d++) items.push([String(d), `${d}일차`, DAY_COLORS[d] || '#1565C0']);
       chips.innerHTML = items.map(([k, lbl, col]) =>
         `<button type="button" class="day-chip${state.mapKey===k?' active':''}" data-mk="${k}" style="--chip-color:${col}"><span class="day-dot"></span>${lbl}</button>`
       ).join('');
@@ -1165,37 +1256,8 @@
         m.on('popupopen', wirePopupHandlers); m.addTo(lfLayerGroup);
       });
     } else {
-      const days = isAll ? Array.from({length: TOTAL_DAYS}, (_,i) => i + 1) : [dNum];
-      days.forEach(d => {
-        const roadLine = DAY_POLYLINES[String(d)] || [];
-        if (roadLine.length > 1) L.polyline(roadLine, { color: DAY_COLORS[d] || '#1565C0', weight: isAll ? 2.8 : 4.2, opacity: isAll ? 0.78 : 0.92, lineJoin: 'round', lineCap: 'round' }).addTo(lfLayerGroup);
-      });
-      HUBS.filter(h => days.includes(h.day)).forEach(h => {
-        const ll = [h.lat, h.lon]; bounds.push(ll);
-        const linked = POINTS.filter(p => p[7] === h.name);
-        const doneCnt = countDone(linked), allDone = linked.length > 0 && doneCnt === linked.length;
-        const icon = L.divIcon({ className:'', html:`<div class="pin-hub${allDone?' pin-done':''}">P</div>`, iconSize:[28,28], iconAnchor:[14,14] });
-        const sub = `공영주차장 거점 · 완료 ${doneCnt}/${linked.length}개<br>${esc(h.addr)}<br><a class="pop-map-link" data-nlat="${h.lat}" data-nlon="${h.lon}" data-nname="${esc(h.name)}" data-naddr="${esc(h.addr)}" href="#">네이버지도 핀 열기 ↗</a>`;
-        const m = L.marker(ll, { icon }).bindPopup(buildPopupHtml(h.name, sub, linked));
-        m.on('popupopen', wirePopupHandlers); m.addTo(lfLayerGroup);
-      });
-      const groups = new Map();
-      days.forEach(d => getDayPoints(d).forEach(p => {
-        const k = `${p[20]}_${p[21]}`;
-        if (!groups.has(k)) groups.set(k, { lat: p[20], lon: p[21], day: d, addr: p[12], pts: [] });
-        groups.get(k).pts.push(p);
-      }));
-      groups.forEach(g => {
-        const ll = [g.lat, g.lon]; bounds.push(ll);
-        const doneCnt = countDone(g.pts), allDone = doneCnt === g.pts.length, c = DAY_COLORS[g.day] || '#1565C0';
-        const icon = g.pts.length === 1
-          ? L.divIcon({ className:'', html:`<div class="pin-dot${allDone?' pin-done':''}" style="background:${c}"></div>`, iconSize:[14,14], iconAnchor:[7,7] })
-          : L.divIcon({ className:'', html:`<div class="pin-multi${allDone?' pin-done':''}" style="background:${c}">${g.pts.length}</div>`, iconSize:[22,22], iconAnchor:[11,11] });
-        const title = g.pts.length === 1 ? `#${g.pts[0][0]} ${g.pts[0][10]}` : `${g.day}일차 · 동일 좌표 ${g.pts.length}개`;
-        const sub = `${esc(g.addr)} · 완료 ${doneCnt}/${g.pts.length}`;
-        const m = L.marker(ll, { icon }).bindPopup(buildPopupHtml(title, sub, g.pts));
-        m.on('popupopen', wirePopupHandlers); m.addTo(lfLayerGroup);
-      });
+      const days = Array.from({length: TOTAL_DAYS}, (_,i) => i + 1);
+      populateDayLayers(lfLayerGroup, days, true).forEach(ll => bounds.push(ll));
     }
     if (bounds.length) {
       lfBounds = L.latLngBounds(bounds);
@@ -1269,7 +1331,21 @@
 
   /* ---------- Top-Level Event Bindings (Registered Once) ---------- */
   document.querySelectorAll('.nav-btn').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab)));
-  document.querySelectorAll('.layer-btn').forEach(b => b.addEventListener('click', () => { state.basemap = b.dataset.basemap; applyBasemap(); }));
+  document.querySelectorAll('[data-basemap]').forEach(b => b.addEventListener('click', () => { state.basemap = b.dataset.basemap; applyBasemap(); applyRouteBasemap(); }));
+  document.querySelectorAll('[data-rbm]').forEach(b => b.addEventListener('click', () => { state.basemap = b.dataset.rbm; applyRouteBasemap(); applyBasemap(); }));
+  document.getElementById('rZoomInBtn').addEventListener('click', () => { if (rMap) rMap.zoomIn(); });
+  document.getElementById('rZoomOutBtn').addEventListener('click', () => { if (rMap) rMap.zoomOut(); });
+  document.getElementById('rFitBtn').addEventListener('click', () => { if (rMap && rBounds) rMap.fitBounds(rBounds, { padding: [24,24], maxZoom: 16 }); });
+  document.getElementById('rGpsBtn').addEventListener('click', () => {
+    if (!navigator.geolocation || !rMap) { showToast('현재 위치 기능을 사용할 수 없습니다'); return; }
+    showToast('현재 위치 확인 중...');
+    navigator.geolocation.getCurrentPosition(pos => {
+      const ll = [pos.coords.latitude, pos.coords.longitude];
+      if (rUserMarker) rMap.removeLayer(rUserMarker);
+      rUserMarker = L.circleMarker(ll, { radius: 8, color: '#FFFFFF', weight: 3, fillColor: '#2563EB', fillOpacity: 1 }).bindPopup('내 현재 위치').addTo(rMap);
+      rMap.setView(ll, 16);
+    }, () => showToast('위치 권한을 허용해 주세요'), { enableHighAccuracy: true, timeout: 8000 });
+  });
   document.getElementById('lfZoomInBtn').addEventListener('click', () => { if (lfMap) lfMap.zoomIn(); });
   document.getElementById('lfZoomOutBtn').addEventListener('click', () => { if (lfMap) lfMap.zoomOut(); });
   document.getElementById('lfFitBtn').addEventListener('click', () => { if (lfMap && lfBounds) lfMap.fitBounds(lfBounds, { padding: [28,28], maxZoom: 16 }); });
