@@ -694,20 +694,38 @@
       } catch (e) { rej(e); }
     });
   }
-  function clearAllPhotosDB() {
-    return new Promise((res, rej) => {
-      if (!photoDb) { rej(new Error('IndexedDB unavailable')); return; }
+  function deletePhotoDatabase() {
+    return new Promise(res => {
+      if (!('indexedDB' in window) || !indexedDB.deleteDatabase) { res(false); return; }
+      let settled = false;
+      const done = ok => { if (!settled) { settled = true; res(ok); } };
       try {
-        const tx = photoDb.transaction(PHOTO_STORE, 'readwrite');
-        const store = tx.objectStore(PHOTO_STORE);
-        const rq = store.clear();
-        let rqErr = null;
-        rq.onerror = () => { rqErr = rq.error || new Error('Clear failed'); };
-        tx.oncomplete = () => { if (rqErr) rej(rqErr); else res(); };
-        tx.onerror = () => rej(tx.error || rqErr || new Error('Clear transaction failed'));
-        tx.onabort = () => rej(tx.error || rqErr || new Error('Clear transaction aborted'));
-      } catch (e) { rej(e); }
+        const rq = indexedDB.deleteDatabase(PHOTO_DB_NAME);
+        rq.onsuccess = () => done(true);
+        rq.onerror = () => done(false);
+        rq.onblocked = () => setTimeout(() => done(false), 600);
+        setTimeout(() => done(false), 2000);
+      } catch (e) { done(false); }
     });
+  }
+  async function clearAllPhotosDB() {
+    if (photoDb) {
+      await new Promise((res, rej) => {
+        try {
+          const tx = photoDb.transaction(PHOTO_STORE, 'readwrite');
+          const rq = tx.objectStore(PHOTO_STORE).clear();
+          let rqErr = null;
+          rq.onerror = () => { rqErr = rq.error || new Error('Clear failed'); };
+          tx.oncomplete = () => { if (rqErr) rej(rqErr); else res(); };
+          tx.onerror = () => rej(tx.error || rqErr || new Error('Clear transaction failed'));
+          tx.onabort = () => rej(tx.error || rqErr || new Error('Clear transaction aborted'));
+        } catch (e) { rej(e); }
+      });
+      try { photoDb.close(); } catch (e) {}
+      photoDb = null;
+    }
+    await deletePhotoDatabase();
+    await openPhotoDB();
   }
   function getLastBackupAt() {
     try { return Number(localStorage.getItem(BACKUP_AT_KEY) || 0); } catch (e) { return 0; }
