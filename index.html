@@ -679,6 +679,36 @@
       rq.onerror = () => rej(rq.error);
     });
   }
+  function deletePhotoById(id) {
+    return new Promise((res, rej) => {
+      if (!photoDb) { rej(new Error('IndexedDB unavailable')); return; }
+      try {
+        const tx = photoDb.transaction(PHOTO_STORE, 'readwrite');
+        const store = tx.objectStore(PHOTO_STORE);
+        const rq = store.delete(id);
+        let rqErr = null;
+        rq.onerror = () => { rqErr = rq.error || new Error('Delete failed'); };
+        tx.oncomplete = () => { if (rqErr) rej(rqErr); else res(); };
+        tx.onerror = () => rej(tx.error || rqErr || new Error('Delete transaction failed'));
+        tx.onabort = () => rej(tx.error || rqErr || new Error('Delete transaction aborted'));
+      } catch (e) { rej(e); }
+    });
+  }
+  function clearAllPhotosDB() {
+    return new Promise((res, rej) => {
+      if (!photoDb) { rej(new Error('IndexedDB unavailable')); return; }
+      try {
+        const tx = photoDb.transaction(PHOTO_STORE, 'readwrite');
+        const store = tx.objectStore(PHOTO_STORE);
+        const rq = store.clear();
+        let rqErr = null;
+        rq.onerror = () => { rqErr = rq.error || new Error('Clear failed'); };
+        tx.oncomplete = () => { if (rqErr) rej(rqErr); else res(); };
+        tx.onerror = () => rej(tx.error || rqErr || new Error('Clear transaction failed'));
+        tx.onabort = () => rej(tx.error || rqErr || new Error('Clear transaction aborted'));
+      } catch (e) { rej(e); }
+    });
+  }
   function getLastBackupAt() {
     try { return Number(localStorage.getItem(BACKUP_AT_KEY) || 0); } catch (e) { return 0; }
   }
@@ -1402,22 +1432,41 @@
     if (!activeViewPhoto) return;
     const tid = activeViewPhoto.id, tseq = String(activeViewPhoto.seq), tname = activeViewPhoto.filename;
     try {
+      if (!photoDb) await openPhotoDB();
+      if (!photoDb) throw new Error('IndexedDB unavailable');
       await deletePhotoById(tid);
+      const stillThere = await readPhotoById(tid);
+      if (stillThere) throw new Error('Delete verification failed');
       document.getElementById('deletePhotoModal').classList.remove('open');
-      closePhotoViewer(); await loadAllPhotos();
+      closePhotoViewer();
+      await loadAllPhotos();
       if (!photosBySeq[tseq] || !photosBySeq[tseq].length) { delete state.checked[tseq]; saveChecks(); }
-      updateGlobalProgress(); renderDayChips(); renderFilterChips(); renderDayBanner(); renderSummaryView(); if (state.tab === 'route') { renderPointList(); renderRouteDayMap(); }
+      updateGlobalProgress(); renderDayChips(); renderFilterChips(); renderDayBanner(); renderSummaryView();
+      if (state.tab === 'route') { renderPointList(); renderRouteDayMap(); }
+      if (state.tab === 'visits') renderVisitsView();
+      requestPersistentStorageAndEstimate();
       showToast(`${tname} 삭제됨`);
-    } catch (e) { showToast('삭제 실패'); }
+    } catch (e) {
+      document.getElementById('deletePhotoModal').classList.remove('open');
+      showToast('삭제 실패');
+    }
   });
 
   document.getElementById('resetAllBtn').addEventListener('click', () => document.getElementById('resetAllModal').classList.add('open'));
   document.getElementById('resetAllCancelBtn').addEventListener('click', () => document.getElementById('resetAllModal').classList.remove('open'));
   document.getElementById('resetAllConfirmBtn').addEventListener('click', async () => {
+    let photoErr = null;
     try {
+      if (!photoDb) await openPhotoDB();
       if (photoDb) await clearAllPhotosDB();
-    } catch (e) {}
+    } catch (e) { photoErr = e; }
     await loadAllPhotos();
+    const remainCount = Object.values(photosBySeq).reduce((s, a) => s + (a ? a.length : 0), 0);
+    if (photoErr || remainCount > 0) {
+      document.getElementById('resetAllModal').classList.remove('open');
+      showToast('사진 초기화 실패 — 브라우저 저장소를 확인해 주세요');
+      return;
+    }
     state.checked = {};
     state.memos = {};
     saveChecks();
@@ -1433,6 +1482,7 @@
     renderRouteView();
     if (state.tab === 'visits') renderVisitsView();
     if (state.tab === 'maps') renderMapsView();
+    requestPersistentStorageAndEstimate();
     showToast('모든 사진과 기록을 초기화했습니다');
   });
 
