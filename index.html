@@ -82,6 +82,11 @@
   .view { display: none; }
   .view.active { display: block; }
 
+  .day-zip-btn {
+    width: 100%; min-height: 42px; margin: -2px 0 10px; border-radius: 11px;
+    font-size: 13px; font-weight: 800;
+  }
+  .day-zip-btn:disabled { opacity: 0.48; cursor: not-allowed; }
   .day-banner {
     background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--primary);
     border-radius: 12px; padding: 10px 12px; margin-bottom: 10px; display: flex; flex-direction: column; gap: 5px;
@@ -797,6 +802,12 @@
     const h = document.getElementById('photoStorageHint');
     const bb = document.getElementById('backupStatusBanner');
     if (zb) zb.textContent = `저장된 사진 ZIP 일괄 다운로드 (${cnt}장)`;
+    const dzb = document.getElementById('exportDayZipBtn');
+    if (dzb && state.day > 0) {
+      const dCnt = getDayPhotos(state.day).length;
+      dzb.textContent = `${state.day}일차 저장된 사진 ZIP 일괄 다운로드 (${dCnt}장)`;
+      dzb.disabled = !dCnt;
+    }
     if (bb) {
       if (unbackedCnt > 0) {
         bb.style.display = 'block';
@@ -932,6 +943,14 @@
       state.filter = b.dataset.filter; state.renderLimit = state.day === 0 ? 70 : 160; renderRouteView();
     }));
   }
+  function getDayPhotos(day) {
+    const out = [];
+    getDayPoints(day).forEach(p => {
+      const arr = photosBySeq[String(p[0])];
+      if (arr && arr.length) arr.forEach(it => out.push(it));
+    });
+    return out;
+  }
   function renderDayBanner() {
     const box = document.getElementById('dayBanner'); if (!box) return;
     if (state.day === 0) {
@@ -945,11 +964,41 @@
     const pts = getDayPoints(state.day), done = countDone(pts), pct = pts.length ? Math.round((done / pts.length) * 100) : 0;
     const wk = pts.filter(p => p[6] === 1).length, car = pts.length - wk, dist = STATS.day_dists_km[String(state.day)] || 0;
     const c = DAY_COLORS[state.day] || '#1565C0', dHubs = (STATS.day_hubs[String(state.day)] || []).join(' → ');
+    const dayPhotos = getDayPhotos(state.day);
     box.innerHTML = `<div class="day-banner" style="border-left-color:${c}">
       <div class="day-banner-top"><span class="day-banner-title" style="color:${c}">${state.day}일차 · ${pts.length}개</span><span class="day-banner-stat">${dist} km · ${done}/${pts.length} (${pct}%)</span></div>
       <div class="day-banner-hubs">도보 ${wk} · 차량 ${car}${dHubs ? ' · 거점: ' + dHubs : ''}</div>
       <div class="mini-bar"><span style="width:${pct}%;background:${c}"></span></div>
-    </div>`;
+    </div>
+    <button type="button" id="exportDayZipBtn" class="primary-action day-zip-btn"${dayPhotos.length ? '' : ' disabled'}>${state.day}일차 저장된 사진 ZIP 일괄 다운로드 (${dayPhotos.length}장)</button>`;
+    const dzBtn = document.getElementById('exportDayZipBtn');
+    if (dzBtn) {
+      const targetDay = state.day;
+      dzBtn.addEventListener('click', async () => {
+        const list = getDayPhotos(targetDay);
+        if (!list.length) { showToast(`${targetDay}일차에 저장된 사진이 없습니다`); return; }
+        dzBtn.disabled = true;
+        dzBtn.textContent = `ZIP 생성 중... (${list.length}장)`;
+        showToast(`${targetDay}일차 ZIP 생성 중... (${list.length}장)`);
+        try {
+          const zb = await buildZipBlob(list);
+          const u = URL.createObjectURL(zb), d = new Date();
+          const stamp = `${d.getFullYear()}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}`;
+          const a = document.createElement('a');
+          a.href = u;
+          a.download = `수원시_방문동선_B조_${targetDay}일차_사진_${stamp}.zip`;
+          document.body.appendChild(a); a.click(); document.body.removeChild(a);
+          setTimeout(() => URL.revokeObjectURL(u), 1000);
+          showToast(`${targetDay}일차 사진 ${list.length}장 ZIP 저장 완료`);
+        } catch (e) {
+          showToast('ZIP 생성 실패');
+        } finally {
+          const cur = getDayPhotos(targetDay);
+          dzBtn.disabled = !cur.length;
+          dzBtn.textContent = `${targetDay}일차 저장된 사진 ZIP 일괄 다운로드 (${cur.length}장)`;
+        }
+      });
+    }
   }
   function getFilteredPoints() {
     const q = state.query.trim().toLowerCase();
