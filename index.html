@@ -124,6 +124,15 @@
   .note-box { margin-top: 5px; padding: 4px 7px; border-radius: 7px; background: #FFFBEB; border: 1px solid #FDE68A; color: #92400E; font-size: 11.5px; word-break: break-word; }
   .ref-links { display: inline-flex; align-items: center; gap: 7px; flex-wrap: wrap; }
   .text-link-btn { border: none; background: transparent; padding: 0; font-size: 11px; font-weight: 700; color: #0284C7; text-decoration: underline; cursor: pointer; }
+  .text-link-btn.memo { color: #64748B; }
+  .text-link-btn.memo.has-memo { color: #B45309; }
+  .memo-box { margin-top: 5px; padding: 5px 8px; border-radius: 7px; background: #FFF7ED; border: 1px solid #FDBA74; color: #9A3412; font-size: 11.5px; word-break: break-word; white-space: pre-wrap; }
+  .memo-textarea { width: 100%; min-height: 92px; border: 1px solid var(--line); border-radius: 10px; padding: 9px 10px; font-size: 13px; color: var(--text); background: var(--surface-soft); font-family: inherit; resize: vertical; margin-bottom: 12px; }
+  .memo-textarea:focus { background: #FFFFFF; border-color: var(--primary); outline: none; box-shadow: 0 0 0 3px rgba(21,101,192,0.12); }
+  .sort-row { display: flex; align-items: center; gap: 5px; overflow-x: auto; scrollbar-width: none; }
+  .sort-row::-webkit-scrollbar { display: none; }
+  .sort-label { font-size: 11px; font-weight: 700; color: var(--muted); white-space: nowrap; margin-right: 2px; }
+  .sort-dir-btn { margin-left: auto; flex: 0 0 auto; border: 1px solid var(--primary); background: var(--primary-soft); color: var(--primary); border-radius: 8px; padding: 5px 9px; font-size: 11.5px; font-weight: 800; cursor: pointer; white-space: nowrap; }
   .photo-strip { margin-top: 8px; padding: 6px; border-radius: 10px; background: var(--surface-soft); border: 1px solid var(--line); }
   .photo-strip-head { display: flex; justify-content: space-between; align-items: center; font-size: 11px; font-weight: 700; color: var(--muted); margin-bottom: 5px; }
   .photo-thumbs { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
@@ -296,6 +305,13 @@
         <button type="button" id="visitSearchClear" class="search-clear" aria-label="검색어 지우기">×</button>
       </div>
       <div class="filter-row" id="visitFilterChips"></div>
+      <div class="sort-row" id="visitSortRow">
+        <span class="sort-label">정렬:</span>
+        <button type="button" class="filter-chip active" data-vsort="origSeq">순번</button>
+        <button type="button" class="filter-chip" data-vsort="road">도로명</button>
+        <button type="button" class="filter-chip" data-vsort="photo">사진대지</button>
+        <button type="button" class="sort-dir-btn" id="visitSortDirBtn">오름차순 ↑</button>
+      </div>
     </div>
   </header>
 
@@ -334,6 +350,7 @@
         <div class="action-stack">
           <button type="button" id="exportZipBtn" class="primary-action">저장된 사진 ZIP 일괄 다운로드 (0장)</button>
           <button type="button" id="uploadPendingBtn" class="outline-action">미전송 사진 일괄 업로드 (0장)</button>
+          <button type="button" id="exportMemosBtn" class="outline-action">특이사항 내보내기 (0건)</button>
           <button type="button" id="exportCsvBtn" class="outline-action">동선 순번 기준 체크 현황 CSV 내보내기</button>
           <a href="https://docs.google.com/spreadsheets/d/1C2Ro2RI6JDdw2xU1cTzccDHKSL-1EnVd0ZuNkE14RWU/edit" target="_blank" rel="noopener noreferrer" class="outline-action">Google 시트 열기</a>
           <button type="button" id="clearPhotosBtn" class="danger-action">저장된 사진 전체 삭제</button>
@@ -463,6 +480,19 @@
   </div>
 </div>
 
+<div class="modal-backdrop" id="memoModal" role="dialog" aria-modal="true">
+  <div class="modal-box">
+    <h3 class="modal-title" id="memoModalTitle">특이사항 기록</h3>
+    <p class="modal-desc" id="memoModalSub" style="margin-bottom:8px;"></p>
+    <textarea id="memoTextarea" class="memo-textarea" placeholder="예: 표지판 훼손, 나뭇가지 가림, 현장 확인 필요 등"></textarea>
+    <div class="modal-actions">
+      <button type="button" class="btn-cancel" id="memoDeleteBtn">삭제</button>
+      <button type="button" class="btn-retake" id="memoCancelBtn">닫기</button>
+      <button type="button" class="btn-save-photo" id="memoSaveBtn">저장</button>
+    </div>
+  </div>
+</div>
+
 <div class="modal-backdrop" id="resetModal" role="dialog" aria-modal="true">
   <div class="modal-box">
     <h3 class="modal-title">체크 내역을 초기화할까요?</h3>
@@ -479,6 +509,7 @@
 <script>
 (function() {
   const STORAGE_KEY = 'suwon_route_exact_checks_v1';
+  const MEMO_KEY = 'suwon_route_exact_memos_v1';
   const PHOTO_DB_NAME = 'suwon_route_exact_photos_v1';
   const PHOTO_STORE = 'photos';
   const CAM_SEQ_KEY = 'suwon_exact_cam_seq_v1';
@@ -499,6 +530,8 @@
     day: 1,
     filter: 'all',
     visitFilter: 'all',
+    visitSort: 'origSeq',
+    visitSortDir: 'asc',
     visitQuery: '',
     visitRenderLimit: 100,
     mapKey: 'all',
@@ -506,6 +539,7 @@
     query: '',
     renderLimit: 140,
     checked: loadChecks(),
+    memos: loadMemos(),
     photoCounts: {}
   };
 
@@ -533,6 +567,22 @@
   }
   function saveChecks() {
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state.checked)); } catch (e) {}
+  }
+  let activeMemoSeq = null;
+  function loadMemos() {
+    try {
+      const raw = localStorage.getItem(MEMO_KEY);
+      const parsed = raw ? JSON.parse(raw) : {};
+      return (parsed && typeof parsed === 'object') ? parsed : {};
+    } catch (e) { return {}; }
+  }
+  function saveMemos() {
+    try { localStorage.setItem(MEMO_KEY, JSON.stringify(state.memos)); } catch (e) {}
+  }
+  function updateMemoExportStats() {
+    const cnt = Object.keys(state.memos).filter(k => String(state.memos[k] || '').trim().length > 0).length;
+    const btn = document.getElementById('exportMemosBtn');
+    if (btn) btn.textContent = `특이사항 내보내기 (${cnt}건)`;
   }
   function esc(s) {
     return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
@@ -1013,11 +1063,13 @@
           <div class="card-addr">${esc(p[12])}</div>
           ${p[7] ? `<div class="hub-pill">P ${esc(p[7])}</div>` : ''}
           ${p[19] ? `<div class="note-box">비고: ${esc(p[19])}</div>` : ''}
+          ${state.memos[String(seq)] ? `<div class="memo-box">특이사항: ${esc(state.memos[String(seq)])}</div>` : ''}
           ${photos.length ? `<div class="photo-strip"><div class="photo-strip-head"><span>저장된 사진 ${photos.length}장</span><span>탭하여 확인·삭제</span></div><div class="photo-thumbs">${photos.map((ph,i)=>`<button type="button" class="photo-thumb-btn" data-vseq="${seq}" data-vidx="${i}"><img src="${ph.thumbUrl}" alt="${esc(ph.filename)}"><span class="photo-sync-badge ${getSyncBadgeInfo(ph.uploadStatus)[0]}">${getSyncBadgeInfo(ph.uploadStatus)[1]}</span><span class="photo-thumb-num">${i+1}</span></button>`).join('')}</div></div>` : ''}
           <div class="card-footer">
             <div class="ref-links">
               <span class="ref-meta">p.${esc(p[15])} · 원본 #${esc(p[16])}</span>
               <a class="text-link-btn" data-nsearch="${esc(p[12])}" data-nname="${esc(p[10])}" href="#">주소검색</a>
+              <button type="button" class="text-link-btn memo${state.memos[String(seq)]?' has-memo':''}" data-memo-seq="${seq}">${state.memos[String(seq)]?'특이사항 수정':'특이사항'}</button>
             </div>
             <div class="card-actions">
               <button type="button" class="cam-btn${photos.length?' has-photo':''}" data-cam-seq="${seq}"><svg viewBox="0 0 24 24"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>${photos.length?`사진 (${photos.length})`:'사진 촬영'}</button>
@@ -1041,6 +1093,7 @@
     listEl.querySelectorAll('.photo-thumb-btn').forEach(b => b.addEventListener('click', () => {
       const ph = (photosBySeq[b.dataset.vseq] || [])[Number(b.dataset.vidx)]; if (ph) openPhotoViewer(ph);
     }));
+    listEl.querySelectorAll('[data-memo-seq]').forEach(b => b.addEventListener('click', () => openMemoModal(b.dataset.memoSeq)));
     wireNaverButtons(listEl);
     if (filtered.length > state.renderLimit) { moreBtn.style.display = 'block'; moreBtn.textContent = `더 보기 (${filtered.length - state.renderLimit}개 남음)`; }
     else moreBtn.style.display = 'none';
@@ -1140,7 +1193,28 @@
       if (q && !(p[16]+' '+p[11]+' '+p[10]+' '+p[9]+' '+p[12]+' '+p[19]).toLowerCase().includes(q)) return false;
       return true;
     });
-    if (statEl) statEl.textContent = `순번 오름차순 · ${filtered.length}개`;
+    const dir = state.visitSortDir === 'desc' ? -1 : 1;
+    filtered.sort((a, b) => {
+      if (state.visitSort === 'road') {
+        const rc = String(a[9]).localeCompare(String(b[9]), 'ko');
+        if (rc !== 0) return rc * dir;
+        return (a[17] - b[17]) * dir;
+      }
+      if (state.visitSort === 'photo') {
+        const pa = parseFloat(a[15]) || 0, pb = parseFloat(b[15]) || 0;
+        if (pa !== pb) return (pa - pb) * dir;
+        const rc = String(a[9]).localeCompare(String(b[9]), 'ko');
+        if (rc !== 0) return rc * dir;
+        return (a[17] - b[17]) * dir;
+      }
+      return (a[17] - b[17]) * dir;
+    });
+    const sortName = state.visitSort === 'road' ? '도로명' : (state.visitSort === 'photo' ? '사진대지' : '순번');
+    const dirName = state.visitSortDir === 'desc' ? '내림차순' : '오름차순';
+    if (statEl) statEl.textContent = `${sortName} ${dirName} · ${filtered.length}개`;
+    document.querySelectorAll('[data-vsort]').forEach(b => b.classList.toggle('active', b.dataset.vsort === state.visitSort));
+    const sdb = document.getElementById('visitSortDirBtn');
+    if (sdb) sdb.textContent = state.visitSortDir === 'desc' ? '내림차순 ↓' : '오름차순 ↑';
     if (!filtered.length) { listEl.innerHTML = '<div class="empty-state">조건에 맞는 항목이 없습니다.</div>'; moreBtn.style.display = 'none'; return; }
     listEl.innerHTML = filtered.slice(0, state.visitRenderLimit).map(p => {
       const seq = p[0], d = p[1], done = !!state.checked[seq], c = DAY_COLORS[d] || '#1565C0';
@@ -1154,8 +1228,12 @@
           <div class="card-meta-time"><span>${esc(p[9])}</span><span>·</span><span>사진대지 쪽: ${esc(p[15])}</span><span>·</span><span>담당: ${esc(p[18])}</span></div>
           <div class="card-addr">${esc(p[12])}</div>
           ${p[19] ? `<div class="note-box">비고: ${esc(p[19])}</div>` : ''}
+          ${state.memos[String(seq)] ? `<div class="memo-box">특이사항: ${esc(state.memos[String(seq)])}</div>` : ''}
           <div class="card-footer">
-            <span class="ref-meta">${esc(p[11])}</span>
+            <div class="ref-links">
+              <span class="ref-meta">${esc(p[11])}</span>
+              <button type="button" class="text-link-btn memo${state.memos[String(seq)]?' has-memo':''}" data-vmemo-seq="${seq}">${state.memos[String(seq)]?'특이사항 수정':'특이사항'}</button>
+            </div>
             <a class="naver-btn" data-nlat="${p[20]}" data-nlon="${p[21]}" data-nname="${esc(p[10])}" data-naddr="${esc(p[12])}" href="#"><svg viewBox="0 0 24 24"><path d="M12 21s-6-5.3-6-10a6 6 0 1 1 12 0c0 4.7-6 10-6 10z"/><circle cx="12" cy="11" r="2.2"/></svg>네이버지도</a>
           </div>
         </div>
@@ -1168,6 +1246,7 @@
         card.classList.toggle('checked', d); b.setAttribute('aria-pressed', d ? 'true' : 'false');
       } else renderVisitsView();
     }));
+    listEl.querySelectorAll('[data-vmemo-seq]').forEach(b => b.addEventListener('click', () => openMemoModal(b.dataset.vmemoSeq)));
     wireNaverButtons(listEl);
     if (filtered.length > state.visitRenderLimit) { moreBtn.style.display = 'block'; moreBtn.textContent = `더 보기 (${filtered.length - state.visitRenderLimit}개 남음)`; }
     else moreBtn.style.display = 'none';
@@ -1295,6 +1374,7 @@
       switchTab('route');
     }));
     updatePhotoStorageStats();
+    updateMemoExportStats();
   }
 
   function switchTab(tab) {
@@ -1373,8 +1453,8 @@
   document.getElementById('visitLoadMoreBtn').addEventListener('click', () => { state.visitRenderLimit += 100; renderVisitsView(); });
 
   document.getElementById('exportCsvBtn').addEventListener('click', () => {
-    const lines = ['순번,일차,표지판명,도로명,주소,위도,경도,원본순번,방문완료'];
-    POINTS.forEach(p => lines.push([p[0], p[1]+'일차', p[10], p[9], p[12], p[20], p[21], p[16], state.checked[p[0]]?'TRUE':'FALSE'].map(v => '"'+String(v).replace(/"/g,'""')+'"').join(',')));
+    const lines = ['순번,일차,표지판명,도로명,주소,위도,경도,원본순번,방문완료,특이사항'];
+    POINTS.forEach(p => lines.push([p[0], p[1]+'일차', p[10], p[9], p[12], p[20], p[21], p[16], state.checked[p[0]]?'TRUE':'FALSE', state.memos[String(p[0])] || ''].map(v => '"'+String(v).replace(/"/g,'""')+'"').join(',')));
     const u = URL.createObjectURL(new Blob(['\uFEFF'+lines.join('\n')], { type: 'text/csv;charset=utf-8;' }));
     const a = document.createElement('a'); a.href = u; a.download = '수원시_방문동선_실좌표_체크현황.csv'; document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(u);
     showToast('체크 현황 CSV를 저장했습니다');
@@ -1511,6 +1591,64 @@
   });
   document.getElementById('uploadPendingBtn').addEventListener('click', () => retryPendingUploads(true));
   window.addEventListener('online', () => retryPendingUploads(false));
+
+  function openMemoModal(seqStr) {
+    activeMemoSeq = String(seqStr);
+    const p = POINTS.find(x => String(x[0]) === activeMemoSeq);
+    if (!p) return;
+    document.getElementById('memoModalTitle').textContent = `#${p[0]} ${p[10]} 특이사항`;
+    document.getElementById('memoModalSub').textContent = `${p[12]} (사진대지 p.${p[15]} · 원본 #${p[16]})`;
+    document.getElementById('memoTextarea').value = state.memos[activeMemoSeq] || '';
+    document.getElementById('memoModal').classList.add('open');
+  }
+  function closeMemoModal() {
+    document.getElementById('memoModal').classList.remove('open');
+    activeMemoSeq = null;
+  }
+  document.getElementById('memoCancelBtn').addEventListener('click', closeMemoModal);
+  document.getElementById('memoDeleteBtn').addEventListener('click', () => {
+    if (!activeMemoSeq) return;
+    delete state.memos[activeMemoSeq];
+    saveMemos(); updateMemoExportStats(); closeMemoModal();
+    if (state.tab === 'route') renderPointList();
+    if (state.tab === 'visits') renderVisitsView();
+    showToast('특이사항을 삭제했습니다');
+  });
+  document.getElementById('memoSaveBtn').addEventListener('click', () => {
+    if (!activeMemoSeq) return;
+    const txt = (document.getElementById('memoTextarea').value || '').trim();
+    if (txt) state.memos[activeMemoSeq] = txt; else delete state.memos[activeMemoSeq];
+    saveMemos(); updateMemoExportStats(); closeMemoModal();
+    if (state.tab === 'route') renderPointList();
+    if (state.tab === 'visits') renderVisitsView();
+    showToast(txt ? '특이사항을 저장했습니다' : '특이사항을 비웠습니다');
+  });
+  document.getElementById('exportMemosBtn').addEventListener('click', () => {
+    const memoPts = POINTS.filter(p => String(state.memos[String(p[0])] || '').trim().length > 0);
+    if (!memoPts.length) { showToast('기록된 특이사항이 없습니다'); return; }
+    const lines = ['순번,일차,표지판명,도로명,주소,사진대지쪽,원본순번,특이사항'];
+    memoPts.forEach(p => lines.push([p[0], p[1]+'일차', p[10], p[9], p[12], p[15], p[16], state.memos[String(p[0])]].map(v => '"'+String(v).replace(/"/g,'""')+'"').join(',')));
+    const u = URL.createObjectURL(new Blob(['\uFEFF'+lines.join('\n')], { type: 'text/csv;charset=utf-8;' }));
+    const a = document.createElement('a'); a.href = u; a.download = '수원시_방문동선_특이사항.csv';
+    document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(u);
+    showToast(`특이사항 ${memoPts.length}건을 내보냈습니다`);
+  });
+  document.querySelectorAll('[data-vsort]').forEach(b => b.addEventListener('click', () => {
+    const key = b.dataset.vsort;
+    if (state.visitSort === key) {
+      state.visitSortDir = state.visitSortDir === 'asc' ? 'desc' : 'asc';
+    } else {
+      state.visitSort = key;
+      state.visitSortDir = 'asc';
+    }
+    state.visitRenderLimit = 100;
+    renderVisitsView();
+  }));
+  document.getElementById('visitSortDirBtn').addEventListener('click', () => {
+    state.visitSortDir = state.visitSortDir === 'asc' ? 'desc' : 'asc';
+    state.visitRenderLimit = 100;
+    renderVisitsView();
+  });
 
   requestPersistentStorageAndEstimate();
   switchTab('summary');
