@@ -239,6 +239,7 @@
   .day-row-btn { width: 100%; border: none; border-bottom: 1px solid var(--line); background: transparent; padding: 9px 2px; text-align: left; cursor: pointer; display: flex; flex-direction: column; gap: 4px; }
   .day-row-btn:last-child { border-bottom: none; padding-bottom: 2px; }
   .day-row-head { display: flex; justify-content: space-between; align-items: center; font-size: 13px; font-weight: 700; }
+  .road-multi { color: #DC2626; }
   .day-row-sub { font-size: 11.5px; color: var(--muted); }
   .action-stack { display: flex; flex-direction: column; gap: 8px; }
   .primary-action, .outline-action, .danger-action, .ghost-btn {
@@ -1103,20 +1104,39 @@
       state.filter = b.dataset.filter; state.renderLimit = state.day === 0 ? 70 : 160; renderRouteView();
     }));
   }
+  function getRoadLabel(pt) {
+    const base = String(pt[9] || '').replace(/\//g, '').trim();
+    if (!base) return '';
+    const sign = String(pt[10] || '').trim();
+    if (/-상-\d+$/.test(sign)) return `${base}-상`;
+    if (/-하-\d+$/.test(sign) || (sign === '2-1' && String(pt[16]) === '138')) return `${base}-하`;
+    return base;
+  }
+  const MULTI_DAY_ROADS = (() => {
+    const daysByLabel = {};
+    POINTS.forEach(pt => {
+      const lb = getRoadLabel(pt);
+      if (!lb) return;
+      if (!daysByLabel[lb]) daysByLabel[lb] = new Set();
+      daysByLabel[lb].add(pt[1]);
+    });
+    const out = new Set();
+    Object.keys(daysByLabel).forEach(lb => { if (daysByLabel[lb].size >= 2) out.add(lb); });
+    return out;
+  })();
   function getDayRoadsSummary(day, sep) {
     const order = [];
     const counts = {};
     getDayPoints(day).forEach(pt => {
-      const base = String(pt[9] || '').replace(/\//g, '').trim();
-      if (!base) return;
-      const sign = String(pt[10] || '').trim();
-      let label = base;
-      if (/-상-\d+$/.test(sign)) label = `${base}-상`;
-      else if (/-하-\d+$/.test(sign) || (sign === '2-1' && String(pt[16]) === '138')) label = `${base}-하`;
+      const label = getRoadLabel(pt);
+      if (!label) return;
       if (!counts[label]) { counts[label] = 0; order.push(label); }
       counts[label]++;
     });
-    return order.map(r => `${r}(${counts[r]})`).join(sep || ' · ');
+    return order.map(r => {
+      const text = `${esc(r)}(${counts[r]})`;
+      return MULTI_DAY_ROADS.has(r) ? `<span class="road-multi">${text}</span>` : text;
+    }).join(sep || ' · ');
   }
   function getDayPhotos(day) {
     const out = [];
@@ -1305,11 +1325,9 @@
     card.style.display = 'block';
     const rHead = document.getElementById('routeDayMapHead');
     if (rHead) {
-      const pts = getDayPoints(state.day), wk = pts.filter(p => p[6] === 1).length, car = pts.length - wk;
-      const dRoads = getDayRoadsSummary(state.day, ' · ');
       const col = DAY_COLORS[state.day] || '#1565C0';
       rHead.style.borderLeftColor = col;
-      rHead.innerHTML = `<h2 class="map-card-title" style="color:${col}">${state.day}일차 경로 지도</h2><p class="map-card-desc">${pts.length}개 · ${STATS.day_dists_km[String(state.day)] || 0} km · ${dRoads}</p>`;
+      rHead.innerHTML = `<h2 class="map-card-title" style="color:${col}">${state.day}일차 경로 지도</h2>`;
     }
     if (!ensureRouteMapInit()) return;
     applyRouteBasemap();
